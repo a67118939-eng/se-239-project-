@@ -31,9 +31,17 @@ class TicketServer:
     def bind(self):
         """Create the listening socket. After this, self.port is the real port."""
         self._listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self._listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self._listener.bind((self.host, self.port))
-        self._listener.listen()
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            # Windows: SO_REUSEADDR would let a second server share this port, so refuse that.
+            self._listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        else:
+            self._listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            self._listener.bind((self.host, self.port))
+            self._listener.listen()
+        except OSError:
+            self._listener.close()  # do not leave a half-set-up socket behind
+            raise
         # A timeout lets the loop notice shutdown (and Ctrl+C on Windows).
         self._listener.settimeout(1.0)
         self.port = self._listener.getsockname()[1]
